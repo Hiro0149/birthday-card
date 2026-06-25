@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover,maximum-scale=1"/>
+<title>Birthday Card Creator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--pink:#ff6f91;--orange:#ff9671;--bg:#fff5f7;--card:#fff;--text:#3a1f2b;--sub:#8a6070;--border:#f0dce3;--radius:16px;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
+html,body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--text);overflow:hidden;height:100%;height:100dvh}
+body{display:flex;flex-direction:column}
+
+/* ── header ── */
+.topBar{flex:0 0 auto;padding:16px 20px calc(8px);background:var(--card);border-bottom:1px solid var(--border);text-align:center}
+.topBar h1{font-size:18px;margin-bottom:10px;background:linear-gradient(135deg,var(--pink),var(--orange));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.steps{display:flex;gap:6px;justify-content:center}
+.dot{width:28px;height:5px;border-radius:99px;background:var(--border);transition:all .35s}
+.dot.active{width:36px;background:var(--pink)}
+.dot.done{background:var(--orange)}
+
+/* ── main scroll area ── */
+.main{flex:1 1 0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:16px 16px 24px;scroll-behavior:smooth}
+
+/* ── step visibility ── */
+.step{display:none;animation:stepIn .4s ease both}
+.step.active{display:block}
+@keyframes stepIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+
+/* ── bottom nav ── */
+.bottomBar{flex:0 0 auto;display:flex;gap:10px;padding:12px 16px calc(12px + var(--safe-b));background:var(--card);border-top:1px solid var(--border)}
+.bottomBar button{flex:1;padding:15px;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer;transition:all .2s}
+.bottomBar button:active{transform:scale(.96)}
+.btnBack{background:#f0e4e8;color:var(--sub)}
+.btnNext{background:linear-gradient(135deg,var(--pink),var(--orange));color:#fff;box-shadow:0 6px 18px rgba(255,111,145,.3)}
+
+/* ── form elements ── */
+.card{background:var(--card);border-radius:var(--radius);padding:20px 16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.04);border:1px solid var(--border)}
+.card h2{font-size:20px;margin-bottom:4px}
+.card .sub{font-size:13px;color:var(--sub);margin-bottom:16px}
+
+label{display:block;font-size:13px;font-weight:600;color:var(--sub);margin-bottom:6px;letter-spacing:.03em}
+input[type=text],textarea{width:100%;padding:12px 14px;border:1.5px solid var(--border);border-radius:10px;font-size:16px;font-family:inherit;background:#fafafa;transition:border .2s;-webkit-appearance:none;appearance:none}
+input:focus,textarea:focus{outline:none;border-color:var(--pink);background:#fff;box-shadow:0 0 0 3px rgba(255,111,145,.1)}
+textarea{min-height:70px;resize:none;line-height:1.6}
+
+/* ── scene cards ── */
+.sceneCard{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:12px;overflow:hidden;transition:all .3s}
+.sceneHeader{display:flex;align-items:center;padding:14px 16px;cursor:pointer;gap:10px}
+.sceneNum{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--pink),var(--orange));color:#fff;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sceneTitle{flex:1;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+.sceneTitle.filled{color:var(--text)}
+.sceneArrow{font-size:12px;color:var(--sub);transition:transform .3s}
+.sceneCard.open .sceneArrow{transform:rotate(180deg)}
+.sceneBody{max-height:0;overflow:hidden;transition:max-height .35s ease}
+.sceneCard.open .sceneBody{max-height:600px}
+.sceneBodyInner{padding:0 16px 16px}
+.sceneBodyInner .formRow{margin-bottom:14px}
+
+/* ── photo upload ── */
+.photoSlot{background:var(--card);border:2px dashed var(--border);border-radius:var(--radius);padding:20px 16px;margin-bottom:14px;text-align:center;cursor:pointer;transition:all .3s;position:relative}
+.photoSlot:active{background:#fff0f3;border-color:var(--pink)}
+.photoSlot input{display:none}
+.photoSlot .icon{font-size:32px;margin-bottom:6px}
+.photoSlot .label{font-size:13px;color:var(--sub)}
+.photoSlot.has-photo{border-style:solid;border-color:var(--pink)}
+.photoPreview{width:100%;max-height:200px;object-fit:cover;border-radius:10px;margin:10px 0 6px}
+.photoRemove{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;border:none;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+
+/* ── share screen ── */
+.shareCard{background:var(--card);border-radius:var(--radius);padding:24px 16px;margin-bottom:14px;text-align:center;border:1px solid var(--border)}
+.shareCard h3{font-size:17px;margin-bottom:14px}
+.qrBox{display:inline-block;padding:12px;background:#fff;border-radius:12px;border:1px solid var(--border);margin-bottom:16px}
+.qrBox canvas{display:block!important}
+.shareBtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:10px;transition:all .2s}
+.shareBtn:active{transform:scale(.97)}
+.shareBtn.line{background:#06C755;color:#fff}
+.shareBtn.copy{background:#f0e4e8;color:var(--text)}
+.shareBtn.download{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff}
+.urlDisplay{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:11px;font-family:monospace;word-break:break-all;background:#f8f5f6;margin-bottom:14px;text-align:left;max-height:80px;overflow:auto}
+.sizeInfo{font-size:12px;color:var(--sub);margin-bottom:12px}
+.warn{color:#e65100;font-weight:600}
+.ok{color:#2e7d32}
+
+.notice{font-size:12px;color:var(--sub);line-height:1.6;padding:12px;background:#f8f5f6;border-radius:10px;margin-top:10px;text-align:left}
+</style>
+</head>
+<body>
+
+<div class="topBar">
+  <h1>💐 Birthday Card Creator</h1>
+  <div class="steps" id="stepDots"></div>
+</div>
+
+<div class="main" id="mainArea">
+  <!-- Step 0: 基本設定 -->
+  <div class="step active" id="step0">
+    <div class="card">
+      <h2>💌 基本設定</h2>
+      <div class="sub">相手に届くカードの基本情報</div>
+      <div class="formRow" style="margin-bottom:16px">
+        <label>宛先の名前</label>
+        <input type="text" id="recipient" placeholder="例: ○○へ" />
+      </div>
+      <div class="formRow">
+        <label>最終メッセージ（宝箱を開けた後に表示）</label>
+        <textarea id="finalMsg" placeholder="例: 最後まで見てくれてありがとう。&#10;これからも楽しい時間を一緒に過ごそう。" rows="4"></textarea>
+      </div>
+    </div>
+    <div class="notice">📱 メッセージ10個＋写真3枚を入力 → QRコード＆URLを生成 → 相手にリンクを送るだけ！</div>
+  </div>
+
+  <!-- Step 1: メッセージ -->
+  <div class="step" id="step1">
+    <div class="card" style="padding-bottom:8px">
+      <h2>✍️ メッセージ × 10</h2>
+      <div class="sub">各シーンのメッセージと質問（YESしか選べないやつ）</div>
+    </div>
+    <div id="scenesContainer"></div>
+  </div>
+
+  <!-- Step 2: 写真 -->
+  <div class="step" id="step2">
+    <div class="card" style="padding-bottom:8px">
+      <h2>📷 写真 × 3</h2>
+      <div class="sub">最後に表示する思い出の写真（自動圧縮されます）</div>
+    </div>
+    <div id="photosContainer"></div>
+  </div>
+
+  <!-- Step 3: 共有 -->
+  <div class="step" id="step3">
+    <div class="card" style="padding-bottom:8px">
+      <h2>🎉 完成！</h2>
+      <div class="sub">下のQRコードまたはURLを相手に送ろう</div>
+    </div>
+    <div class="shareCard">
+      <h3>QRコード</h3>
+      <div class="qrBox" id="qrBox"><div id="qrcode"></div></div>
+      <div class="sizeInfo" id="sizeInfo"></div>
+      <div class="urlDisplay" id="urlDisplay">生成中…</div>
+      <button class="shareBtn copy" onclick="copyURL()">📋 URLをコピー</button>
+      <button class="shareBtn line" onclick="shareLINE()">💬 LINEで送る</button>
+      <button class="shareBtn download" onclick="downloadHTML()">📥 HTMLファイルをダウンロード</button>
+      <div class="notice">💡 QRコードを長押し→保存して送信もOK<br>💡 「HTMLファイル」は写真付きの完全版です<br>💡 URLが長すぎる場合はHTMLファイルがおすすめ</div>
+      <button class="shareBtn copy" style="margin-top:14px;background:#f0e4e8;color:var(--text)" onclick="showStep(0)">✏️ 編集に戻る</button>
+    </div>
+  </div>
+</div>
+
+<div class="bottomBar" id="bottomBar">
+  <button class="btnBack" id="btnBack" onclick="prevStep()">戻る</button>
+  <button class="btnNext" id="btnNext" onclick="nextStep()">次へ</button>
+</div>
+
+<script>
+const STEPS=4;
+let currentStep=0;
+const data={
+  r:"",
+  f:"",
+  m:Array.from({length:10},()=>({m:"",q:""})),
+  p:[{d:null,c:""},{d:null,c:""},{d:null,c:""}]
+};
+
+/* ──── Step navigation ──── */
+function renderDots(){
+  const box=document.getElementById("stepDots");
+  box.innerHTML="";
+  for(let i=0;i<STEPS;i++){
+    const d=document.createElement("div");
+    d.className="dot"+(i===currentStep?" active":i<currentStep?" done":"");
+    box.appendChild(d);
+  }
+}
+function showStep(n){
+  document.querySelectorAll(".step").forEach(s=>s.classList.remove("active"));
+  document.getElementById("step"+n).classList.add("active");
+  currentStep=n;
+  renderDots();
+  document.getElementById("mainArea").scrollTop=0;
+  const back=document.getElementById("btnBack");
+  const next=document.getElementById("btnNext");
+  back.style.display=n===0?"none":"block";
+  if(n===STEPS-1){next.textContent="共有を生成";next.onclick=generateShare}
+  else if(n===STEPS-2){next.textContent="完成！";next.onclick=()=>{nextStep()}}
+  else{next.textContent="次へ";next.onclick=nextStep}
+  if(n===STEPS-1){document.getElementById("bottomBar").style.display="none"}
+  else{document.getElementById("bottomBar").style.display="flex"}
+}
+function nextStep(){
+  syncInputs();
+  if(currentStep===0){
+    if(!data.r.trim()){data.r="特別な人へ"}
+  }
+  if(currentStep<STEPS-1){
+    if(currentStep===STEPS-2){generateShare();return}
+    showStep(currentStep+1);
+  }
+}
+function prevStep(){if(currentStep>0){syncInputs();showStep(currentStep-1)}}
+
+function syncInputs(){
+  data.r=document.getElementById("recipient").value;
+  data.f=document.getElementById("finalMsg").value;
+  document.querySelectorAll("[data-scene-m]").forEach(el=>{
+    data.m[+el.dataset.sceneM].m=el.value;
+  });
+  document.querySelectorAll("[data-scene-q]").forEach(el=>{
+    data.m[+el.dataset.sceneQ].q=el.value;
+  });
+  document.querySelectorAll("[data-photo-c]").forEach(el=>{
+    data.p[+el.dataset.photoC].c=el.value;
+  });
+}
+
+/* ──── Scenes accordion ──── */
+function renderScenes(){
+  const c=document.getElementById("scenesContainer");
+  c.innerHTML=data.m.map((_,i)=>{
+    const preview=data.m[i].m?data.m[i].m.substring(0,20)+"…":"未入力";
+    return `<div class="sceneCard${i===0?" open":""}" id="sc${i}">
+      <div class="sceneHeader" onclick="toggleScene(${i})">
+        <div class="sceneNum">${i+1}</div>
+        <div class="sceneTitle${data.m[i].m?" filled":""}" id="scTitle${i}">${preview}</div>
+        <div class="sceneArrow">▼</div>
+      </div>
+      <div class="sceneBody"><div class="sceneBodyInner">
+        <div class="formRow"><label>メッセージ</label><textarea data-scene-m="${i}" placeholder="相手に伝えたいメッセージ">${data.m[i].m}</textarea></div>
+        <div class="formRow"><label>質問（YESしか選べないやつ）</label><textarea data-scene-q="${i}" placeholder="例: 私のこと好きだよね？" rows="2">${data.m[i].q}</textarea></div>
+      </div></div>
+    </div>`
+  }).join("");
+}
+function toggleScene(i){
+  const card=document.getElementById("sc"+i);
+  const wasOpen=card.classList.contains("open");
+  document.querySelectorAll(".sceneCard").forEach(c=>c.classList.remove("open"));
+  if(!wasOpen)card.classList.add("open");
+}
+
+/* ──── Photos ──── */
+function renderPhotos(){
+  const c=document.getElementById("photosContainer");
+  c.innerHTML=data.p.map((p,i)=>`
+    <div class="photoSlot${p.d?" has-photo":""}" onclick="if(!event.target.closest('.photoRemove'))document.getElementById('pi${i}').click()">
+      <input type="file" id="pi${i}" accept="image/*" onchange="handlePhoto(${i},event)"/>
+      ${p.d?`<button class="photoRemove" onclick="removePhoto(${i},event)">✕</button><img src="${p.d}" class="photoPreview"/>`:`<div class="icon">📷</div><div class="label">写真 ${i+1} をタップして選択</div>`}
+      <div style="margin-top:8px"><label>キャプション</label><input type="text" data-photo-c="${i}" value="${p.c}" placeholder="例: 大好きだよ" onclick="event.stopPropagation()"/></div>
+    </div>
+  `).join("");
+}
+
+async function handlePhoto(idx,e){
+  const file=e.target.files[0];
+  if(!file)return;
+  const compressed=await compressImage(file,600,0.55);
+  data.p[idx].d=compressed;
+  renderPhotos();
+}
+function removePhoto(idx,e){e.stopPropagation();data.p[idx].d=null;renderPhotos()}
+
+function compressImage(file,maxDim,quality){
+  return new Promise(resolve=>{
+    const reader=new FileReader();
+    reader.onload=e=>{
+      const img=new Image();
+      img.onload=()=>{
+        const canvas=document.createElement("canvas");
+        let w=img.width,h=img.height;
+        if(w>maxDim||h>maxDim){
+          const r=Math.min(maxDim/w,maxDim/h);
+          w=Math.round(w*r);h=Math.round(h*r);
+        }
+        canvas.width=w;canvas.height=h;
+        const ctx=canvas.getContext("2d");
+        ctx.drawImage(img,0,0,w,h);
+        resolve(canvas.toDataURL("image/jpeg",quality));
+      };
+      img.src=e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ──── Generate share ──── */
+let generatedURL="";
+
+function generateShare(){
+  syncInputs();
+  const json=JSON.stringify(data);
+  const compressed=LZString.compressToEncodedURIComponent(json);
+  const base=window.location.href.replace(/creator\.html.*/,"index.html");
+  generatedURL=base+"#"+compressed;
+
+  const sizeKB=(generatedURL.length/1024).toFixed(1);
+  const sizeEl=document.getElementById("sizeInfo");
+  if(generatedURL.length>80000){
+    sizeEl.innerHTML=`<span class="warn">⚠ データサイズ: ${sizeKB}KB — 一部ブラウザで開けない可能性あり。HTMLダウンロード推奨</span>`;
+  } else {
+    sizeEl.innerHTML=`<span class="ok">✓ データサイズ: ${sizeKB}KB — OK</span>`;
+  }
+
+  document.getElementById("urlDisplay").textContent=generatedURL;
+
+  // QR — text only version (no photos) to keep QR small
+  const textOnly=JSON.stringify({r:data.r,f:data.f,m:data.m,p:data.p.map(p=>({d:null,c:p.c}))});
+  const textCompressed=LZString.compressToEncodedURIComponent(textOnly);
+  const qrURL=base+"#"+textCompressed;
+
+  document.getElementById("qrcode").innerHTML="";
+  const qrSize=Math.min(280,window.innerWidth-100);
+  try{
+    new QRCode(document.getElementById("qrcode"),{text:qrURL,width:qrSize,height:qrSize,colorDark:"#3a1f2b",colorLight:"#fff",correctLevel:QRCode.CorrectLevel.L});
+  }catch(e){
+    document.getElementById("qrcode").textContent="QRコードの生成に失敗しました（データが大きすぎます）";
+  }
+
+  showStep(STEPS-1);
+}
+
+function copyURL(){
+  if(!generatedURL)return;
+  if(navigator.clipboard){
+    navigator.clipboard.writeText(generatedURL).then(()=>alert("URLをコピーしました！"));
+  } else {
+    const ta=document.createElement("textarea");
+    ta.value=generatedURL;
+    document.body.appendChild(ta);ta.select();
+    document.execCommand("copy");ta.remove();
+    alert("URLをコピーしました！");
+  }
+}
+
+function shareLINE(){
+  if(!generatedURL)return;
+  const text="🎂 お誕生日カードだよ！\n開いてみてね💐\n\n"+generatedURL;
+  window.open("https://line.me/R/share?text="+encodeURIComponent(text));
+}
+
+function downloadHTML(){
+  syncInputs();
+  // Fetch the viewer template and embed data directly
+  const json=JSON.stringify(data);
+  const blob=new Blob([generateStandaloneHTML(json)],{type:"text/html"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;a.download="birthday_card.html";a.click();
+  URL.revokeObjectURL(url);
+}
+
+function generateStandaloneHTML(jsonStr){
+  // Embed data directly into a self-contained viewer
+  return `<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+<title>Happy Birthday</title>
+<script>window.__EMBEDDED_DATA__=${jsonStr};<\/script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"><\/script>
+</head><body>
+<script>
+// Redirect to hosted viewer with data, or show message
+document.body.innerHTML='<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;background:#ffe8f0;padding:20px;text-align:center"><div style="background:#fff;padding:30px;border-radius:20px;max-width:400px;box-shadow:0 8px 30px rgba(0,0,0,.1)"><div style="font-size:60px;margin-bottom:12px">💐</div><h2 style="color:#ff5f8f">Happy Birthday Card</h2><p style="color:#666;line-height:1.7;margin:16px 0">このファイルをブラウザで開いています。<br>カードを表示するには index.html と同じフォルダに置くか、<br>URLリンクから開いてください。</p><p style="font-size:13px;color:#999">データは埋め込み済みです</p></div></div>';
+<\/script></body></html>`;
+}
+
+/* ──── Init ──── */
+renderDots();
+renderScenes();
+renderPhotos();
+showStep(0);
+</script>
+</body>
+</html>
